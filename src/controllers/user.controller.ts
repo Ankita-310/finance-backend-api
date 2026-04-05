@@ -29,16 +29,15 @@ export class UserController {
     @repository(RoleRepository) public roleRepository: RoleRepository,
   ) {}
 
-  //  Helper to decode token
+  // Helper to decode token
   private async getDecodedToken(req: Request) {
     const token = req.headers.authorization;
     if (!token) throw new HttpErrors.Unauthorized('Token missing');
-
     const decoded: any = await verifyToken(token, this.userRepository);
     return decoded;
   }
 
-  //  CREATE USER (Admin only)
+  // CREATE USER (Admin only)
   @post('/users')
   @response(200, {
     description: 'Create new user (admin only)',
@@ -58,26 +57,31 @@ export class UserController {
     const decoded = await this.getDecodedToken(req);
     if (decoded.role !== 1) throw new HttpErrors.Forbidden('Only admin allowed');
 
-    //  Hash password
+    // Hash password
     if (user.password) user.password = await bcrypt.hash(user.password, 10);
 
-    //  Create user
+    // Set dates
+    const now = new Date().toISOString();
+    user.createdDate = now;
+    user.lastChanged = now;
+
+    // Create user
     const createdUser = await this.userRepository.create(user);
 
-    //  Prepare result
+    // Prepare result
     const result: Partial<User> = {...createdUser};
     delete result.password;
 
-    //  Fetch roleName
-    if(result.role) {
-      const role = await this.roleRepository.findById(result.role);
+    // Fetch roleName
+    if(result.fkroleId) {
+      const role = await this.roleRepository.findById(result.fkroleId);
       result.roleName = role?.roleName;
     }
 
     return result;
   }
 
-  //  GET USERS (Admin + Analyst)
+  // GET USERS (Admin + Analyst)
   @get('/users')
   async find(
     @param.filter(User) filter?: Filter<User>,
@@ -93,8 +97,8 @@ export class UserController {
       const user: Partial<User> = {...u};
       delete user.password;
 
-      if(user.role) {
-        const role = await this.roleRepository.findById(user.role);
+      if(user.fkroleId) {
+        const role = await this.roleRepository.findById(user.fkroleId);
         user.roleName = role?.roleName;
       }
 
@@ -102,7 +106,7 @@ export class UserController {
     }));
   }
 
-  //  GET USER BY ID (Admin + Analyst)
+  // GET USER BY ID (Admin + Analyst)
   @get('/users/{id}')
   async findById(
     @param.path.number('id') id: number,
@@ -117,15 +121,15 @@ export class UserController {
     const result: Partial<User> = {...user};
     delete result.password;
 
-    if(result.role) {
-      const role = await this.roleRepository.findById(result.role);
+    if(result.fkroleId) {
+      const role = await this.roleRepository.findById(result.fkroleId);
       result.roleName = role?.roleName;
     }
 
     return result;
   }
 
-  //  UPDATE USER BY ID (Admin only)
+  // UPDATE USER BY ID (Admin only)
   @patch('/users/{id}')
   async updateById(
     @param.path.number('id') id: number,
@@ -137,20 +141,25 @@ export class UserController {
     const decoded = await this.getDecodedToken(req);
     if (decoded.role !== 1) throw new HttpErrors.Forbidden('Only admin allowed');
 
-    //  Hash password if provided
+    // Hash password if provided
     if (user.password) user.password = await bcrypt.hash(user.password, 10);
 
-    //  Update user
+    // Set dates
+    const now = new Date().toISOString();
+    user.modifiedDate = now;
+    user.lastChanged = now;
+
+    // Update user
     await this.userRepository.updateById(id, user);
 
-    //  Fetch updated user
+    // Fetch updated user
     const updatedUser = await this.userRepository.findById(id);
     const result: Partial<User> = {...updatedUser};
     delete result.password;
 
-    //  Add roleName
-    if(result.role) {
-      const role = await this.roleRepository.findById(result.role);
+    // Add roleName
+    if(result.fkroleId) {
+      const role = await this.roleRepository.findById(result.fkroleId);
       result.roleName = role?.roleName;
     }
 
@@ -164,6 +173,12 @@ export class UserController {
     const decoded = await this.getDecodedToken(req);
     if (decoded.role !== 1) throw new HttpErrors.Forbidden('Only admin allowed');
 
-    await this.userRepository.deleteById(id);
+    // Soft delete - update deletedDate + lastChanged
+    const deletedUser = await this.userRepository.findById(id);
+    const now = new Date().toISOString();
+    deletedUser.deletedDate = now;
+    deletedUser.lastChanged = now;
+
+    await this.userRepository.updateById(id, deletedUser);
   }
 }

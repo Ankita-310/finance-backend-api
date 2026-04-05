@@ -145,7 +145,7 @@ export class User extends Entity {
 
   @property({
     type: 'date',
-    required: true,
+    required: false,
     jsonSchema: {nullable: false},
     generated: false,
     mysql: {columnName: 'last_changed', dataType: 'timestamp', dataLength: null, dataPrecision: null, dataScale: null, nullable: 'N', generated: false},
